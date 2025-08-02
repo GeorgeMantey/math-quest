@@ -1,0 +1,228 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  language  String   @default("en") // "en" or "ar"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  progress         UserProgress[]
+  exerciseAttempts ExerciseAttempt[]
+  achievements     UserAchievement[]
+
+  @@map("users")
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  titleEn     String
+  titleAr     String
+  descriptionEn String
+  descriptionAr String
+  color       String   // CSS class for vibrant colors
+  icon        String   // Icon name
+  order       Int      // For ordering topics
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lessons Lesson[]
+
+  @@map("topics")
+}
+
+model Lesson {
+  id          String   @id @default(cuid())
+  topicId     String
+  titleEn     String
+  titleAr     String
+  descriptionEn String
+  descriptionAr String
+  order       Int      // For ordering lessons within topic
+  duration    Int      // Estimated duration in minutes
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  topic               Topic               @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  objectives          LearningObjective[]
+  concepts            Concept[]
+  progress            UserProgress[]
+
+  @@map("lessons")
+}
+
+model LearningObjective {
+  id          String   @id @default(cuid())
+  lessonId    String
+  objectiveEn String
+  objectiveAr String
+  order       Int      // For ordering objectives
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@map("learning_objectives")
+}
+
+model Concept {
+  id          String   @id @default(cuid())
+  lessonId    String
+  titleEn     String
+  titleAr     String
+  definitionEn String
+  definitionAr String
+  exampleEn   String   // Example with explanation
+  exampleAr   String   // Example with explanation
+  uaeExampleEn String  // UAE-specific real-world example
+  uaeExampleAr String  // UAE-specific real-world example
+  order       Int      // For ordering concepts within lesson
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lesson   Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  exercises Exercise[]
+
+  @@map("concepts")
+}
+
+model Exercise {
+  id           String   @id @default(cuid())
+  conceptId    String
+  type         ExerciseType
+  questionEn   String
+  questionAr   String
+  answer       String   // Correct answer
+  explanationEn String // Step-by-step explanation
+  explanationAr String // Step-by-step explanation
+  difficulty   Int      // 1-5 scale
+  order        Int      // For ordering exercises within concept
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  concept           Concept           @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  attempts          ExerciseAttempt[]
+  options           ExerciseOption[]  // For multiple choice questions
+
+  @@map("exercises")
+}
+
+model ExerciseOption {
+  id         String  @id @default(cuid())
+  exerciseId String
+  optionEn   String
+  optionAr   String
+  isCorrect  Boolean @default(false)
+  order      Int     // For ordering options
+
+  // Relations
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@map("exercise_options")
+}
+
+model UserProgress {
+  id           String   @id @default(cuid())
+  userId       String
+  lessonId     String
+  status       ProgressStatus @default(NOT_STARTED)
+  completedAt  DateTime?
+  score        Int?     // Overall score for the lesson (0-100)
+  timeSpent    Int      // Time spent in minutes
+  lastAccessed DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@map("user_progress")
+}
+
+model ExerciseAttempt {
+  id           String   @id @default(cuid())
+  userId       String
+  exerciseId   String
+  userAnswer   String
+  isCorrect    Boolean
+  timeSpent    Int      // Time spent in seconds
+  attemptNumber Int     // Number of attempts for this exercise
+  createdAt    DateTime @default(now())
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@map("exercise_attempts")
+}
+
+model Achievement {
+  id          String   @id @default(cuid())
+  titleEn     String
+  titleAr     String
+  descriptionEn String
+  descriptionAr String
+  icon        String
+  condition   String   // JSON string describing the condition to unlock
+  points      Int      // Points awarded
+  createdAt   DateTime @default(now())
+
+  // Relations
+  userAchievements UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+
+  // Relations
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement  Achievement  @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+enum ExerciseType {
+  MULTIPLE_CHOICE
+  NUMERICAL_ANSWER
+  TEXT_ANSWER
+  TRUE_FALSE
+  FILL_IN_BLANK
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  MASTERED
+}
